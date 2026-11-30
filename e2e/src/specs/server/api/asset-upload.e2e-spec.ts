@@ -1,4 +1,4 @@
-import { AssetVisibility, getMyUser, LoginResponseDto } from '@immich/sdk';
+import { AssetVisibility, getMyUser, LoginResponseDto, SharedLinkType } from '@immich/sdk';
 import { createHash, randomBytes } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { request as httpRequest } from 'node:http';
@@ -25,12 +25,18 @@ function makeAssetData(overrides?: Partial<Record<string, unknown>>) {
   });
 }
 
+async function getQuotaUsage(accessToken: string) {
+  const { quotaUsageInBytes } = await getMyUser({ headers: asBearerAuth(accessToken) });
+  return quotaUsageInBytes;
+}
+
 describe('/upload', () => {
   let websocket: Socket;
   let admin: LoginResponseDto;
   let user: LoginResponseDto;
   let quotaUser: LoginResponseDto;
   let cancelQuotaUser: LoginResponseDto;
+  let lengthUser: LoginResponseDto;
 
   let assetData: string;
 
@@ -41,6 +47,7 @@ describe('/upload', () => {
     user = await utils.userSetup(admin.accessToken, createUserDto.user1);
     cancelQuotaUser = await utils.userSetup(admin.accessToken, createUserDto.user2);
     quotaUser = await utils.userSetup(admin.accessToken, createUserDto.userQuota);
+    lengthUser = await utils.userSetup(admin.accessToken, createUserDto.create('rufh-lengths'));
     assetData = makeAssetData();
   });
 
@@ -182,10 +189,11 @@ describe('/upload', () => {
           Authorization: `Bearer ${user.accessToken}`,
           'X-Immich-Asset-Data': assetData,
           'Repr-Digest': `sha=:${checksum}:`,
-          'Content-Length': '1024',
+          'Content-Length': content.byteLength.toString(),
           'Content-Type': 'image/jpeg',
         },
       });
+      req.on('error', () => {});
       req.write(content.subarray(0, 512));
 
       await setTimeout(50);
@@ -314,6 +322,7 @@ describe('/upload', () => {
       expect(secondRequest.body).toEqual({
         type: 'https://iana.org/assignments/http-problem-types#completed-upload',
         title: 'upload is already completed',
+        id: firstRequest.body.id,
       });
     });
 
@@ -345,10 +354,11 @@ describe('/upload', () => {
         .set('Upload-Complete', '?1')
         .set('Content-Type', 'image/jpeg')
         .set('Upload-Length', '1024')
-        .send();
+        .send(content);
 
       expect(secondRequest.status).toBe(500);
       expect(secondRequest.text).toEqual('Incomplete asset already exists');
+      expect(secondRequest.headers['location']).toEqual(firstRequest.headers['location']);
     });
 
     it('should reject asset with mismatching checksum', async () => {
@@ -404,6 +414,146 @@ describe('/upload', () => {
 
       expect(status).toBe(400);
       expect(body).toEqual(errorDto.badRequest('Quota has been exceeded!'));
+    });
+
+    it('should complete a resumable partial upload with a conventional upload', async () => {
+      const content = randomBytes(4096);
+      const checksum = createHash('sha1').update(content).digest('base64');
+      const assetData = makeAssetData({ filename: 'conventional-completion.jpg' });
+
+      const partial = await request(app)
+        .post('/upload')
+        .set('Authorization', `Bearer ${lengthUser.accessToken}`)
+        .set('Upload-Draft-Interop-Version', '8')
+        .set('X-Immich-Asset-Data', assetData)
+        .set('Repr-Digest', `sha=:${checksum}:`)
+        .set('Upload-Complete', '?0')
+        .set('Upload-Length', content.byteLength.toString())
+        .send(content.subarray(0, 1024));
+      expect(partial.status).toBe(201);
+
+      const { status, body } = await request(app)
+        .post('/upload')
+        .set('Authorization', `Bearer ${lengthUser.accessToken}`)
+        .set('X-Immich-Asset-Data', assetData)
+        .set('Repr-Digest', `sha=:${checksum}:`)
+        .send(content);
+
+      expect(status).toBe(200);
+      expect(partial.headers['location']).toBe(`/api/upload/${body.id}`);
+      const downloaded = await utils.downloadAsset(lengthUser.accessToken, body.id);
+      expect(downloaded.size).toBe(content.byteLength);
+      expect(content.compare(await downloaded.bytes())).toBe(0);
+    });
+
+    it('should reject conventional upload over a partial duplicate with a different length', async () => {
+      const content = randomBytes(4096);
+      const checksum = createHash('sha1').update(content).digest('base64');
+
+      const partial = await request(app)
+        .post('/upload')
+        .set('Authorization', `Bearer ${user.accessToken}`)
+        .set('Upload-Draft-Interop-Version', '8')
+        .set('X-Immich-Asset-Data', assetData)
+        .set('Repr-Digest', `sha=:${checksum}:`)
+        .set('Upload-Complete', '?0')
+        .set('Upload-Length', content.byteLength.toString())
+        .send(content.subarray(0, 1024));
+      expect(partial.status).toBe(201);
+
+      const { status, body } = await request(app)
+        .post('/upload')
+        .set('Authorization', `Bearer ${user.accessToken}`)
+        .set('X-Immich-Asset-Data', assetData)
+        .set('Repr-Digest', `sha=:${checksum}:`)
+        .send(content.subarray(0, 2048));
+
+      expect(status).toBe(400);
+      expect(body).toEqual({
+        type: 'https://iana.org/assignments/http-problem-types#inconsistent-upload-length',
+        title: 'inconsistent length values for upload',
+      });
+
+      const head = await request(baseUrl)
+        .head(partial.headers['location'])
+        .set('Authorization', `Bearer ${user.accessToken}`)
+        .set('Upload-Draft-Interop-Version', '8');
+      expect(head.headers['upload-offset']).toBe('1024');
+    });
+
+    it('should reject Upload-Complete: ?0 with a Content-Length larger than Upload-Length', async () => {
+      const content = randomBytes(2048);
+      const usedBefore = await getQuotaUsage(lengthUser.accessToken);
+
+      const { status, headers, body } = await request(app)
+        .post('/upload')
+        .set('Authorization', `Bearer ${lengthUser.accessToken}`)
+        .set('Upload-Draft-Interop-Version', '8')
+        .set('X-Immich-Asset-Data', assetData)
+        .set('Repr-Digest', `sha=:${createHash('sha1').update(content).digest('base64')}:`)
+        .set('Upload-Complete', '?0')
+        .set('Upload-Length', '1')
+        .send(content);
+
+      expect(status).toBe(400);
+      expect(headers['location']).toBeUndefined();
+      expect(body).toEqual({
+        type: 'https://iana.org/assignments/http-problem-types#inconsistent-upload-length',
+        title: 'inconsistent length values for upload',
+      });
+      expect(await getQuotaUsage(lengthUser.accessToken)).toBe(usedBefore);
+    });
+
+    it('should not create an asset or charge quota for inconsistent lengths', async () => {
+      const content = randomBytes(1000);
+      const digest = `sha=:${createHash('sha1').update(content).digest('base64')}:`;
+      const usedBefore = await getQuotaUsage(lengthUser.accessToken);
+
+      const { status } = await request(app)
+        .post('/upload')
+        .set('Authorization', `Bearer ${lengthUser.accessToken}`)
+        .set('Upload-Draft-Interop-Version', '8')
+        .set('X-Immich-Asset-Data', assetData)
+        .set('Repr-Digest', digest)
+        .set('Upload-Complete', '?1')
+        .set('Upload-Length', '2000')
+        .send(content);
+
+      expect(status).toBe(400);
+      expect(await getQuotaUsage(lengthUser.accessToken)).toBe(usedBefore);
+
+      const retry = await request(app)
+        .post('/upload')
+        .set('Authorization', `Bearer ${lengthUser.accessToken}`)
+        .set('Upload-Draft-Interop-Version', '8')
+        .set('X-Immich-Asset-Data', assetData)
+        .set('Repr-Digest', digest)
+        .set('Upload-Complete', '?1')
+        .set('Upload-Length', '1000')
+        .send(content);
+      expect(retry.status).toBe(200);
+    });
+
+    it('should not allow shared link access', async () => {
+      const album = await utils.createAlbum(user.accessToken, { albumName: 'rufh' });
+      const sharedLink = await utils.createSharedLink(user.accessToken, {
+        type: SharedLinkType.Album,
+        albumId: album.id,
+        allowUpload: true,
+      });
+      const content = randomBytes(1024);
+
+      const { status, headers } = await request(app)
+        .post(`/upload?key=${sharedLink.key}`)
+        .set('Upload-Draft-Interop-Version', '8')
+        .set('X-Immich-Asset-Data', assetData)
+        .set('Repr-Digest', `sha=:${createHash('sha1').update(content).digest('base64')}:`)
+        .set('Upload-Complete', '?1')
+        .set('Upload-Length', '1024')
+        .send(content);
+
+      expect([401, 403]).toContain(status);
+      expect(headers['location']).toBeUndefined();
     });
 
     it('should link a motion photo', async () => {
@@ -647,6 +797,75 @@ describe('/upload', () => {
         'expected-offset': 100_000,
         'provided-offset': 10_000,
       });
+    });
+
+    it('should reject append beyond the declared length without an Upload-Length header', async () => {
+      const content = randomBytes(1024);
+      const created = await request(app)
+        .post('/upload')
+        .set('Authorization', `Bearer ${lengthUser.accessToken}`)
+        .set('Upload-Draft-Interop-Version', '8')
+        .set('X-Immich-Asset-Data', makeAssetData({ filename: 'overflow.jpg' }))
+        .set('Repr-Digest', `sha=:${createHash('sha1').update(content).digest('base64')}:`)
+        .set('Upload-Complete', '?0')
+        .set('Upload-Length', '1024')
+        .send(content.subarray(0, 512));
+      expect(created.status).toBe(201);
+      const usedBefore = await getQuotaUsage(lengthUser.accessToken);
+
+      const { status, body } = await request(baseUrl)
+        .patch(created.headers['location'])
+        .set('Authorization', `Bearer ${lengthUser.accessToken}`)
+        .set('Upload-Draft-Interop-Version', '8')
+        .set('Upload-Offset', '512')
+        .set('Upload-Complete', '?0')
+        .set('Content-Type', 'application/partial-upload')
+        .send(randomBytes(4096));
+
+      expect(status).toBe(400);
+      expect(body).toEqual({
+        type: 'https://iana.org/assignments/http-problem-types#inconsistent-upload-length',
+        title: 'inconsistent length values for upload',
+      });
+
+      const head = await request(baseUrl)
+        .head(created.headers['location'])
+        .set('Authorization', `Bearer ${lengthUser.accessToken}`)
+        .set('Upload-Draft-Interop-Version', '8');
+      expect(head.headers['upload-offset']).toBe('512');
+      expect(await getQuotaUsage(lengthUser.accessToken)).toBe(usedBefore);
+    });
+
+    it('should reject completing an upload before the declared length is reached', async () => {
+      const content = randomBytes(1024);
+      const created = await request(app)
+        .post('/upload')
+        .set('Authorization', `Bearer ${user.accessToken}`)
+        .set('Upload-Draft-Interop-Version', '8')
+        .set('X-Immich-Asset-Data', makeAssetData({ filename: 'short.jpg' }))
+        .set('Repr-Digest', `sha=:${createHash('sha1').update(content).digest('base64')}:`)
+        .set('Upload-Complete', '?0')
+        .set('Upload-Length', '1024')
+        .send(content.subarray(0, 512));
+      expect(created.status).toBe(201);
+
+      const { status } = await request(baseUrl)
+        .patch(created.headers['location'])
+        .set('Authorization', `Bearer ${user.accessToken}`)
+        .set('Upload-Draft-Interop-Version', '8')
+        .set('Upload-Offset', '512')
+        .set('Upload-Complete', '?1')
+        .set('Content-Type', 'application/partial-upload')
+        .send(content.subarray(512, 768));
+
+      expect(status).toBe(400);
+
+      const head = await request(baseUrl)
+        .head(created.headers['location'])
+        .set('Authorization', `Bearer ${user.accessToken}`)
+        .set('Upload-Draft-Interop-Version', '8');
+      expect(head.status).toBe(204);
+      expect(head.headers['upload-offset']).toBe('512');
     });
 
     it('should complete upload with Upload-Complete: ?1', async () => {
@@ -1064,7 +1283,7 @@ describe('/upload', () => {
       expect(headers['upload-offset']).toBe('512');
       expect(headers['upload-complete']).toBe('?0');
       expect(headers['upload-length']).toBe('512');
-      expect(headers['upload-limit']).toEqual('min-size=1, max-age=259200');
+      expect(headers['upload-limit']).toEqual('min-size=1, max-age=259200, max-append-size=52428800');
       expect(headers['cache-control']).toBe('no-store');
     });
 
@@ -1084,7 +1303,7 @@ describe('/upload', () => {
 
       expect(status).toBe(204);
       expect(headers['accept-patch']).toBe('application/partial-upload');
-      expect(headers['upload-limit']).toEqual('min-size=1, max-age=259200');
+      expect(headers['upload-limit']).toEqual('min-size=1, max-age=259200, max-append-size=52428800');
     });
   });
 });

@@ -62,23 +62,23 @@ export class AssetUploadService extends BaseService {
     const isResumable = version && uploadComplete !== undefined;
     const { backup } = await this.getConfig({ withCache: true });
 
-    const { id, path, status, isDuplicate } = await this.onStart(auth, dto);
+    if (isComplete ? uploadLength !== contentLength : contentLength > uploadLength) {
+      return this.sendInconsistentLength(res);
+    }
+
+    const { id, status, isDuplicate, ...created } = await this.onStart(auth, dto);
     const location = `/api/upload/${id}`;
     if (isDuplicate) {
       if (status !== AssetStatus.Partial) {
-        return this.sendAlreadyCompleted(res);
+        return this.sendAlreadyCompleted(res, id);
       }
 
       if (isResumable) {
         this.sendInterimResponse(res, location, version, this.getUploadLimits(backup));
         // this is a 5xx to indicate the client should do offset retrieval and resume
-        res.status(500).send('Incomplete asset already exists');
+        res.status(500).set('Location', location).send('Incomplete asset already exists');
         return;
       }
-    }
-
-    if (isComplete && uploadLength !== contentLength) {
-      return this.sendInconsistentLength(res);
     }
 
     if (isResumable) {
@@ -87,12 +87,17 @@ export class AssetUploadService extends BaseService {
 
     this.addRequest(id, req);
     await this.databaseRepository.withUuidLock(id, async () => {
+      let path = created.path;
       // conventional upload, check status again with lock acquired before overwriting
       if (isDuplicate) {
         const existingAsset = await this.assetRepository.getCompletionMetadata(id, auth.user.id);
         if (existingAsset?.status !== AssetStatus.Partial) {
-          return this.sendAlreadyCompleted(res);
+          return this.sendAlreadyCompleted(res, id);
         }
+        if (existingAsset.size !== uploadLength) {
+          return this.sendInconsistentLength(res);
+        }
+        path = existingAsset.path;
       }
       await this.storageRepository.mkdir(dirname(path));
 
@@ -140,7 +145,7 @@ export class AssetUploadService extends BaseService {
         return this.sendAlreadyCompleted(res);
       }
 
-      if (uploadLength && size && size !== uploadLength) {
+      if (size === null || (uploadLength !== undefined && size !== uploadLength)) {
         return this.sendInconsistentLength(res);
       }
 
@@ -150,9 +155,8 @@ export class AssetUploadService extends BaseService {
       }
 
       const newLength = uploadOffset + contentLength;
-      if (uploadLength !== undefined && newLength > uploadLength) {
-        res.status(400).send('Upload would exceed declared length');
-        return;
+      if (newLength > size || (uploadComplete && newLength !== size)) {
+        return this.sendInconsistentLength(res);
       }
 
       if (contentLength === 0 && !uploadComplete) {
@@ -406,11 +410,15 @@ export class AssetUploadService extends BaseService {
     });
   }
 
-  private sendAlreadyCompleted(res: Response): void {
-    res.status(400).contentType('application/problem+json').send({
-      type: 'https://iana.org/assignments/http-problem-types#completed-upload',
-      title: 'upload is already completed',
-    });
+  private sendAlreadyCompleted(res: Response, assetId?: string): void {
+    res
+      .status(400)
+      .contentType('application/problem+json')
+      .send({
+        type: 'https://iana.org/assignments/http-problem-types#completed-upload',
+        title: 'upload is already completed',
+        ...(assetId && { id: assetId }),
+      });
   }
 
   private sendOffsetMismatch(res: Response, expected: number, actual: number): void {
@@ -460,6 +468,10 @@ export class AssetUploadService extends BaseService {
   }
 
   private getUploadLimits({ upload }: SystemConfig['backup']) {
-    return `min-size=1, max-age=${upload.maxAgeHours * 3600}`;
+    const limits = [`min-size=1`, `max-age=${upload.maxAgeHours * 3600}`];
+    if (upload.maxChunkSizeMiB > 0) {
+      limits.push(`max-append-size=${upload.maxChunkSizeMiB * 1024 * 1024}`);
+    }
+    return limits.join(', ');
   }
 }

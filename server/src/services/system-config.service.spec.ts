@@ -55,6 +55,7 @@ const updatedConfig = Object.freeze<SystemConfig>({
     },
     upload: {
       maxAgeHours: 72,
+      maxChunkSizeMiB: 50,
     },
   },
   ffmpeg: {

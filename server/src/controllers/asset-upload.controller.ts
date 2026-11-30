@@ -37,7 +37,7 @@ export class AssetUploadController {
   constructor(private service: AssetUploadService) {}
 
   @Post()
-  @Authenticated({ sharedLink: true, permission: Permission.AssetUpload })
+  @Authenticated({ permission: Permission.AssetUpload })
   @ApiHeader({
     name: ImmichHeader.AssetData,
     description: `RFC 9651 structured dictionary containing asset metadata with the following keys:
@@ -69,7 +69,7 @@ export class AssetUploadController {
   }
 
   @Patch(':id')
-  @Authenticated({ sharedLink: true, permission: Permission.AssetUpload })
+  @Authenticated({ permission: Permission.AssetUpload })
   @ApiHeader({
     name: Header.UploadOffset,
     description:
@@ -86,14 +86,14 @@ export class AssetUploadController {
   }
 
   @Delete(':id')
-  @Authenticated({ sharedLink: true, permission: Permission.AssetUpload })
+  @Authenticated({ permission: Permission.AssetUpload })
   cancelUpload(@Auth() auth: AuthDto, @Res() res: Response, @Param() { id }: UUIDParamDto) {
     res.setTimeout(SOCKET_TIMEOUT_MS);
     return this.service.cancelUpload(auth, id, res);
   }
 
   @Head(':id')
-  @Authenticated({ sharedLink: true, permission: Permission.AssetUpload })
+  @Authenticated({ permission: Permission.AssetUpload })
   @ApiHeader(apiInteropVersion)
   getUploadStatus(@Auth() auth: AuthDto, @Req() req: Request, @Res() res: Response, @Param() { id }: UUIDParamDto) {
     res.setTimeout(SOCKET_TIMEOUT_MS);

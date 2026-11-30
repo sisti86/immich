@@ -65,6 +65,8 @@ export type AdminConfigDatabaseBackupDto = {
 export type AdminConfigUploadBackupDto = {
     /** Max age in hours */
     maxAgeHours: number;
+    /** Maximum size of each resumable upload request in MiB, advertised to clients. 0 disables the limit */
+    maxChunkSizeMiB: number;
 };
 export type AdminConfigBackupsDto = {
     /** Whether the backups feature is enabled */
@@ -7814,11 +7816,9 @@ export function getUploadOptions(opts?: Oazapfts.RequestOpts) {
         method: "OPTIONS"
     }));
 }
-export function startUpload({ contentLength, key, reprDigest, slug, uploadComplete, uploadDraftInteropVersion, xImmichAssetData }: {
+export function startUpload({ contentLength, reprDigest, uploadComplete, uploadDraftInteropVersion, xImmichAssetData }: {
     contentLength: string;
-    key?: string;
     reprDigest: string;
-    slug?: string;
     uploadComplete?: string;
     uploadDraftInteropVersion?: string;
     xImmichAssetData: string;
@@ -7826,10 +7826,7 @@ export function startUpload({ contentLength, key, reprDigest, slug, uploadComple
     return oazapfts.ok(oazapfts.fetchJson<{
         status: 200;
         data: UploadOkDto;
-    }>(`/upload${QS.query(QS.explode({
-        key,
-        slug
-    }))}`, {
+    }>("/upload", {
         ...opts,
         method: "POST",
         headers: oazapfts.mergeHeaders(opts?.headers, {
@@ -7841,29 +7838,19 @@ export function startUpload({ contentLength, key, reprDigest, slug, uploadComple
         })
     }));
 }
-export function cancelUpload({ id, key, slug }: {
+export function cancelUpload({ id }: {
     id: string;
-    key?: string;
-    slug?: string;
 }, opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchText(`/upload/${encodeURIComponent(id)}${QS.query(QS.explode({
-        key,
-        slug
-    }))}`, {
+    return oazapfts.ok(oazapfts.fetchText(`/upload/${encodeURIComponent(id)}`, {
         ...opts,
         method: "DELETE"
     }));
 }
-export function getUploadStatus({ id, key, slug, uploadDraftInteropVersion }: {
+export function getUploadStatus({ id, uploadDraftInteropVersion }: {
     id: string;
-    key?: string;
-    slug?: string;
     uploadDraftInteropVersion: string;
 }, opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchText(`/upload/${encodeURIComponent(id)}${QS.query(QS.explode({
-        key,
-        slug
-    }))}`, {
+    return oazapfts.ok(oazapfts.fetchText(`/upload/${encodeURIComponent(id)}`, {
         ...opts,
         method: "HEAD",
         headers: oazapfts.mergeHeaders(opts?.headers, {
@@ -7871,11 +7858,9 @@ export function getUploadStatus({ id, key, slug, uploadDraftInteropVersion }: {
         })
     }));
 }
-export function resumeUpload({ contentLength, id, key, slug, uploadComplete, uploadDraftInteropVersion, uploadOffset }: {
+export function resumeUpload({ contentLength, id, uploadComplete, uploadDraftInteropVersion, uploadOffset }: {
     contentLength: string;
     id: string;
-    key?: string;
-    slug?: string;
     uploadComplete: string;
     uploadDraftInteropVersion: string;
     uploadOffset: string;
@@ -7883,10 +7868,7 @@ export function resumeUpload({ contentLength, id, key, slug, uploadComplete, upl
     return oazapfts.ok(oazapfts.fetchJson<{
         status: 200;
         data: UploadOkDto;
-    }>(`/upload/${encodeURIComponent(id)}${QS.query(QS.explode({
-        key,
-        slug
-    }))}`, {
+    }>(`/upload/${encodeURIComponent(id)}`, {
         ...opts,
         method: "PATCH",
         headers: oazapfts.mergeHeaders(opts?.headers, {

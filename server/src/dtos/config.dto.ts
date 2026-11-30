@@ -174,6 +174,10 @@ const AdminConfigSchemaWithVisibility = z
         upload: z
           .object({
             maxAgeHours: z.int().min(1).describe('Max age in hours'),
+            maxChunkSizeMiB: z
+              .int()
+              .min(0)
+              .describe('Maximum size of each resumable upload request in MiB, advertised to clients. 0 disables the limit'),
           })
           .meta({ id: 'AdminConfigUploadBackupDto' }),
       })
@@ -599,6 +603,7 @@ export const defaults = Object.freeze<SystemConfig>({
     },
     upload: {
       maxAgeHours: 72,
+      maxChunkSizeMiB: 50,
     },
   },
   ffmpeg: {
