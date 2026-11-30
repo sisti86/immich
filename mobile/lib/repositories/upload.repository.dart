@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:background_downloader/background_downloader.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -8,7 +9,9 @@ import 'package:http/http.dart';
 import 'package:immich_mobile/constants/constants.dart';
 import 'package:immich_mobile/domain/models/store.model.dart';
 import 'package:immich_mobile/entities/store.entity.dart';
+import 'package:immich_mobile/extensions/platform_extensions.dart';
 import 'package:immich_mobile/infrastructure/repositories/network.repository.dart';
+import 'package:immich_mobile/infrastructure/repositories/resumable_upload.repository.dart';
 import 'package:logging/logging.dart';
 
 final uploadRepositoryProvider = Provider((ref) => UploadRepository());
@@ -64,9 +67,25 @@ class UploadRepository {
     required Completer<void>? cancelToken,
     void Function(int bytes, int totalBytes)? onProgress,
     required String logContext,
+    String? checksum,
     Client? httpClient,
   }) async {
     final String savedEndpoint = Store.get(StoreKey.serverEndpoint);
+
+    final resumableResult = await _uploadResumably(
+      endpoint: savedEndpoint,
+      file: file,
+      originalFileName: originalFileName,
+      fields: fields,
+      checksum: checksum,
+      cancelToken: cancelToken,
+      onProgress: onProgress,
+      logContext: logContext,
+      httpClient: httpClient,
+    );
+    if (resumableResult != null) {
+      return resumableResult;
+    }
 
     ProgressMultipartRequest buildRequest() {
       final request = ProgressMultipartRequest(
@@ -126,6 +145,97 @@ class UploadRepository {
     } catch (error, stackTrace) {
       logger.warning("Error uploading $logContext", error, stackTrace);
       return UploadResult(isSuccess: false, isCancelled: false, errorMessage: error.toString(), error: error);
+    }
+  }
+
+  static const _resumableFields = {
+    'deviceAssetId',
+    'deviceId',
+    'fileCreatedAt',
+    'fileModifiedAt',
+    'isFavorite',
+    'duration',
+    'livePhotoVideoId',
+  };
+
+  Future<UploadResult?> _uploadResumably({
+    required String endpoint,
+    required File file,
+    required String originalFileName,
+    required Map<String, String> fields,
+    required String? checksum,
+    required Completer<void>? cancelToken,
+    required void Function(int bytes, int totalBytes)? onProgress,
+    required String logContext,
+    required Client? httpClient,
+  }) async {
+    if (!CurrentPlatform.isAndroid || checksum == null) {
+      return null;
+    }
+
+    final assetData = _toResumableAssetData(originalFileName, fields);
+    final checksumBytes = _decodeChecksum(checksum);
+    if (assetData == null || checksumBytes == null) {
+      return null;
+    }
+
+    final repository = ResumableUploadRepository(httpClient: httpClient);
+    final limits = await repository.getLimits(endpoint);
+    if (limits == null) {
+      return null;
+    }
+
+    final result = await repository.upload(
+      endpoint: endpoint,
+      file: file,
+      assetData: assetData,
+      checksum: checksumBytes,
+      limits: limits,
+      logContext: logContext,
+      abortTrigger: cancelToken?.future,
+      onProgress: onProgress,
+    );
+
+    return switch (result) {
+      ResumableUploadSuccess(:final assetId) => UploadResult.success(remoteAssetId: assetId),
+      ResumableUploadCancelled() => UploadResult.cancelled(),
+      ResumableUploadFailure(:final message, :final statusCode) => UploadResult.error(
+        errorMessage: message,
+        statusCode: statusCode,
+      ),
+    };
+  }
+
+  ResumableAssetData? _toResumableAssetData(String originalFileName, Map<String, String> fields) {
+    if (fields.keys.any((key) => !_resumableFields.contains(key))) {
+      return null;
+    }
+
+    final deviceAssetId = fields['deviceAssetId'];
+    final deviceId = fields['deviceId'];
+    final fileCreatedAt = DateTime.tryParse(fields['fileCreatedAt'] ?? '');
+    final fileModifiedAt = DateTime.tryParse(fields['fileModifiedAt'] ?? '');
+    if (deviceAssetId == null || deviceId == null || fileCreatedAt == null || fileModifiedAt == null) {
+      return null;
+    }
+
+    return ResumableAssetData(
+      deviceAssetId: deviceAssetId,
+      deviceId: deviceId,
+      filename: originalFileName,
+      fileCreatedAt: fileCreatedAt,
+      fileModifiedAt: fileModifiedAt,
+      isFavorite: fields['isFavorite'] == 'true',
+      livePhotoVideoId: fields['livePhotoVideoId'],
+    );
+  }
+
+  Uint8List? _decodeChecksum(String checksum) {
+    try {
+      final bytes = base64.decode(checksum);
+      return bytes.length == 20 ? bytes : null;
+    } on FormatException {
+      return null;
     }
   }
 }

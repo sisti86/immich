@@ -5,12 +5,14 @@ import 'dart:io';
 import 'package:background_downloader/background_downloader.dart';
 import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:immich_mobile/data/db/main/database.dart';
 import 'package:immich_mobile/domain/models/store.model.dart';
 import 'package:immich_mobile/domain/services/store.service.dart';
 import 'package:immich_mobile/entities/store.entity.dart';
+import 'package:immich_mobile/infrastructure/repositories/resumable_upload.repository.dart';
 import 'package:immich_mobile/infrastructure/repositories/store.repository.dart';
 import 'package:immich_mobile/repositories/upload.repository.dart';
 import 'package:logging/logging.dart';
@@ -141,5 +143,122 @@ void main() {
     expect(records.map((r) => r.error), [error, error]);
     expect(records.map((r) => r.message), everyElement(isNot(contains('203.0.113.9'))));
     expect(result.error, error);
+  });
+
+  group('resumable uploads', () {
+    const assetId = '0b4c3a70-5f2d-4e29-9c3e-8f0a1b2c3d4e';
+    const checksum = 'AAAAAAAAAAAAAAAAAAAAAAAAAAA=';
+    const fields = {
+      'deviceAssetId': 'a1',
+      'deviceId': 'device',
+      'fileCreatedAt': '2026-01-01T00:00:00.000Z',
+      'fileModifiedAt': '2026-01-01T00:00:00.000Z',
+      'isFavorite': 'false',
+      'duration': '0',
+    };
+    late List<String> requests;
+
+    setUp(() {
+      ResumableUploadRepository.clearLimitsCache();
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      requests = [];
+    });
+
+    tearDown(() => debugDefaultTargetPlatformOverride = null);
+
+    void stubServer({required bool supportsResumable}) {
+      when(() => client.send(any())).thenAnswer((invocation) async {
+        final request = invocation.positionalArguments.single as http.BaseRequest;
+        await request.finalize().drain<void>();
+        final route = '${request.method} ${request.url.path}';
+        requests.add(route);
+        return switch (route) {
+          'OPTIONS /api/upload' when supportsResumable => http.StreamedResponse(
+            const Stream.empty(),
+            204,
+            headers: {'upload-limit': 'min-size=1, max-age=259200, max-append-size=4'},
+          ),
+          'POST /api/upload' => http.StreamedResponse(
+            const Stream.empty(),
+            201,
+            headers: {'location': '/api/upload/$assetId'},
+          ),
+          'PATCH /api/upload/$assetId' when request.headers['Upload-Complete'] == '?1' => response(
+            200,
+            '{"id":"$assetId"}',
+          ),
+          'PATCH /api/upload/$assetId' => http.StreamedResponse(
+            const Stream.empty(),
+            204,
+            headers: {'upload-offset': '${int.parse(request.headers['Upload-Offset']!) + request.contentLength!}'},
+          ),
+          'POST /api/assets' => response(201, '{"id":"classic"}'),
+          _ => response(404, ''),
+        };
+      });
+    }
+
+    Future<UploadResult> uploadWith({Map<String, String> fields = fields, String? checksum = checksum}) {
+      return sut.uploadFile(
+        file: file,
+        originalFileName: 'photo.jpg',
+        fields: fields,
+        cancelToken: null,
+        logContext: 'a1',
+        checksum: checksum,
+        httpClient: client,
+      );
+    }
+
+    test('uploads in chunks when the server supports resumable uploads', () async {
+      stubServer(supportsResumable: true);
+
+      final result = await uploadWith();
+
+      expect(result.remoteAssetId, assetId);
+      expect(requests, [
+        'OPTIONS /api/upload',
+        'POST /api/upload',
+        'PATCH /api/upload/$assetId',
+        'PATCH /api/upload/$assetId',
+      ]);
+    });
+
+    test('falls back to a conventional upload when the server does not support resumable uploads', () async {
+      stubServer(supportsResumable: false);
+
+      final result = await uploadWith();
+
+      expect(result.remoteAssetId, 'classic');
+      expect(requests, ['OPTIONS /api/upload', 'POST /api/assets']);
+    });
+
+    test('uses a conventional upload for fields the resumable protocol does not carry', () async {
+      stubServer(supportsResumable: true);
+
+      final result = await uploadWith(fields: {...fields, 'visibility': 'hidden'});
+
+      expect(result.remoteAssetId, 'classic');
+      expect(requests, ['POST /api/assets']);
+    });
+
+    test('uses a conventional upload without a checksum', () async {
+      stubServer(supportsResumable: true);
+
+      final result = await uploadWith(checksum: null);
+
+      expect(result.remoteAssetId, 'classic');
+      expect(requests, ['POST /api/assets']);
+    });
+
+    test('uses a conventional upload on other platforms', () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      stubServer(supportsResumable: true);
+
+      final result = await uploadWith();
+
+      expect(result.remoteAssetId, 'classic');
+      expect(requests, ['POST /api/assets']);
+    });
   });
 }
