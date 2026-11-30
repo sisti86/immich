@@ -60,6 +60,7 @@ export class AssetUploadService extends BaseService {
     const { uploadComplete, assetData, uploadLength, contentLength, version } = dto;
     const isComplete = uploadComplete !== false;
     const isResumable = version && uploadComplete !== undefined;
+    const sendsInterimResponse = isResumable && contentLength > 0;
     const { backup } = await this.getConfig({ withCache: true });
 
     if (isComplete ? uploadLength !== contentLength : contentLength > uploadLength) {
@@ -74,14 +75,16 @@ export class AssetUploadService extends BaseService {
       }
 
       if (isResumable) {
-        this.sendInterimResponse(res, location, version, this.getUploadLimits(backup));
+        if (sendsInterimResponse) {
+          this.sendInterimResponse(res, location, version, this.getUploadLimits(backup));
+        }
         // this is a 5xx to indicate the client should do offset retrieval and resume
         res.status(500).set('Location', location).send('Incomplete asset already exists');
         return;
       }
     }
 
-    if (isResumable) {
+    if (sendsInterimResponse) {
       this.sendInterimResponse(res, location, version, this.getUploadLimits(backup));
     }
 

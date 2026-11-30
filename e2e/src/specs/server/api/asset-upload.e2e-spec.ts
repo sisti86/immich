@@ -247,6 +247,45 @@ describe('/upload', () => {
       expect(asset.originalFileName).toBe('città 📷.jpg');
     });
 
+    it('should send an interim response only when the creation request has a body', async () => {
+      const send = (content: Buffer, filename: string) =>
+        new Promise<{ status?: number; location?: string; interim: { status?: number; location?: unknown }[] }>(
+          (resolve, reject) => {
+            const interim: { status?: number; location?: unknown }[] = [];
+            const req = httpRequest({
+              hostname: 'localhost',
+              port: 2285,
+              path: '/api/upload',
+              method: 'POST',
+              headers: {
+                Authorization: `Bearer ${lengthUser.accessToken}`,
+                'Upload-Draft-Interop-Version': '8',
+                'X-Immich-Asset-Data': makeAssetData({ filename }),
+                'Repr-Digest': `sha=:${createHash('sha1').update(content).digest('base64')}:`,
+                'Upload-Complete': '?0',
+                'Upload-Length': '4096',
+                'Content-Length': content.byteLength.toString(),
+              },
+            });
+            req.on('information', (info) => interim.push({ status: info.statusCode, location: info.headers.location }));
+            req.on('response', (res) => {
+              res.resume();
+              res.on('end', () => resolve({ status: res.statusCode, location: res.headers.location, interim }));
+            });
+            req.on('error', reject);
+            req.end(content);
+          },
+        );
+
+      const empty = await send(Buffer.alloc(0), 'interim-empty.jpg');
+      expect(empty.status).toBe(201);
+      expect(empty.interim).toEqual([]);
+
+      const withBody = await send(randomBytes(1024), 'interim-body.jpg');
+      expect(withBody.status).toBe(201);
+      expect(withBody.interim).toEqual([{ status: 104, location: withBody.location }]);
+    });
+
     it('should reject when Upload-Complete: ?1 with mismatching Content-Length and Upload-Length', async () => {
       const content = randomBytes(1000);
 
