@@ -1,5 +1,5 @@
 import { createZodDto } from 'nestjs-zod';
-import { parseDictionary } from 'structured-headers';
+import { DisplayString, parseDictionary, type Dictionary } from 'structured-headers';
 import z from 'zod';
 import { ImmichHeader } from 'src/enum.js';
 import { isoDatetimeToDate } from 'src/validation.js';
@@ -37,16 +37,21 @@ const structuredDictionary = z.string().transform((value, ctx) => {
   }
 });
 
+const getItem = (dict: Dictionary, key: string) => {
+  const value = dict.get(key)?.[0];
+  return value instanceof DisplayString ? value.toString() : value;
+};
+
 const assetData = structuredDictionary.transform((dict, ctx) => {
   const result = UploadAssetDataSchema.safeParse({
-    deviceAssetId: dict.get('device-asset-id')?.[0],
-    deviceId: dict.get('device-id')?.[0],
-    filename: dict.get('filename')?.[0],
-    fileCreatedAt: dict.get('file-created-at')?.[0],
-    fileModifiedAt: dict.get('file-modified-at')?.[0],
-    isFavorite: dict.get('is-favorite')?.[0],
-    livePhotoVideoId: dict.get('live-photo-video-id')?.[0],
-    iCloudId: dict.get('icloud-id')?.[0],
+    deviceAssetId: getItem(dict, 'device-asset-id'),
+    deviceId: getItem(dict, 'device-id'),
+    filename: getItem(dict, 'filename'),
+    fileCreatedAt: getItem(dict, 'file-created-at'),
+    fileModifiedAt: getItem(dict, 'file-modified-at'),
+    isFavorite: getItem(dict, 'is-favorite'),
+    livePhotoVideoId: getItem(dict, 'live-photo-video-id'),
+    iCloudId: getItem(dict, 'icloud-id'),
   });
   if (!result.success) {
     for (const issue of result.error.issues) {

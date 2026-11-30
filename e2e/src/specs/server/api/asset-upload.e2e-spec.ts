@@ -8,7 +8,7 @@ import { Socket } from 'socket.io-client';
 import { createUserDto } from 'src/fixtures.js';
 import { errorDto } from 'src/responses.js';
 import { app, asBearerAuth, baseUrl, testAssetDir, utils } from 'src/utils.js';
-import { serializeDictionary } from 'structured-headers';
+import { DisplayString, serializeDictionary } from 'structured-headers';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
@@ -227,6 +227,24 @@ describe('/upload', () => {
       const downloaded = await utils.downloadAsset(user.accessToken, body.id);
       expect(downloaded.size).toBe(content.byteLength);
       expect(content.compare(await downloaded.bytes())).toBe(0);
+    });
+
+    it('should accept a non-ASCII filename as a display string', async () => {
+      const content = randomBytes(1024);
+
+      const { status, body } = await request(app)
+        .post('/upload')
+        .set('Authorization', `Bearer ${lengthUser.accessToken}`)
+        .set('Upload-Draft-Interop-Version', '8')
+        .set('X-Immich-Asset-Data', makeAssetData({ filename: new DisplayString('città 📷.jpg') }))
+        .set('Repr-Digest', `sha=:${createHash('sha1').update(content).digest('base64')}:`)
+        .set('Upload-Complete', '?1')
+        .set('Upload-Length', '1024')
+        .send(content);
+
+      expect(status).toBe(200);
+      const asset = await utils.getAssetInfo(lengthUser.accessToken, body.id);
+      expect(asset.originalFileName).toBe('città 📷.jpg');
     });
 
     it('should reject when Upload-Complete: ?1 with mismatching Content-Length and Upload-Length', async () => {
