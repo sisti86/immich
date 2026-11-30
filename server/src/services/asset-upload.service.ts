@@ -262,7 +262,7 @@ export class AssetUploadService extends BaseService {
       const { checksum, fileModifiedAt, path, size } = asset;
       try {
         const stat = await this.storageRepository.stat(path);
-        if (size === stat.size && checksum === (await this.cryptoRepository.hashFile(path))) {
+        if (size === stat.size && checksum.equals(await this.cryptoRepository.hashFile(path))) {
           await this.onComplete({ id, path, fileModifiedAt });
           return JobStatus.Success;
         }
