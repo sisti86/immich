@@ -177,7 +177,9 @@ const AdminConfigSchemaWithVisibility = z
             maxChunkSizeMiB: z
               .int()
               .min(0)
-              .describe('Maximum size of each resumable upload request in MiB, advertised to clients. 0 disables the limit'),
+              .describe(
+                'Maximum size of each resumable upload request in MiB, advertised to clients. 0 disables the limit',
+              ),
           })
           .meta({ id: 'AdminConfigUploadBackupDto' }),
       })
