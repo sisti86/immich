@@ -527,14 +527,29 @@ export class AssetRepository {
       .where('id', '=', assetId)
       .where('status', '=', sql.lit(AssetStatus.Partial))
       .returningAll();
+
+    const query = this.db
+      .with('completed_asset', () => completedAsset)
+      .with('completed_exif', (qb) =>
+        qb
+          .updateTable('asset_exif')
+          .set({ updatedAt: sql`clock_timestamp()` })
+          .where('assetId', 'in', (eb) => eb.selectFrom('completed_asset').select('completed_asset.id')),
+      )
+      .with('completed_metadata', (qb) =>
+        qb
+          .updateTable('asset_metadata')
+          .set({ updatedAt: sql`clock_timestamp()` })
+          .where('assetId', 'in', (eb) => eb.selectFrom('completed_asset').select('completed_asset.id')),
+      );
+
     if (!sharedLink) {
-      return completedAsset.executeTakeFirst();
+      return query.selectFrom('completed_asset').selectAll().executeTakeFirst();
     }
 
-    return this.db
-      .with('completed_asset', () => completedAsset)
+    return query
       .with('shared_link', (qb) =>
-        sharedLink?.albumId
+        sharedLink.albumId
           ? qb
               .insertInto('album_asset')
               .columns(['albumId', 'assetId'])
@@ -799,6 +814,7 @@ export class AssetRepository {
       .select(['id', 'checksum', 'deletedAt'])
       .where('ownerId', '=', asUuid(userId))
       .where('checksum', 'in', checksums)
+      .where('status', '!=', sql.lit(AssetStatus.Partial))
       .execute();
   }
 
@@ -866,6 +882,7 @@ export class AssetRepository {
       .where(column, '>=', dto.from)
       .where(column, '<', dto.to)
       .where('deletedAt', 'is', null)
+      .where('status', '!=', sql.lit(AssetStatus.Partial))
       .groupBy(date)
       .orderBy('date', 'asc')
       .execute();

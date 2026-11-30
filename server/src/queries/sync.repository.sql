@@ -439,6 +439,7 @@ where
   "asset"."updateId" < $1
   and "asset"."updateId" > $2
   and "ownerId" = $3
+  and "asset"."status" != 'partial'
 order by
   "asset"."updateId" asc
 
@@ -482,6 +483,7 @@ where
       "asset"
     where
       "ownerId" = $3
+      and "asset"."status" != 'partial'
   )
 order by
   "asset_exif"."updateId" asc
@@ -640,6 +642,7 @@ where
   "asset_metadata"."updateId" < $1
   and "asset_metadata"."updateId" > $2
   and "asset"."ownerId" = $3
+  and "asset"."status" != 'partial'
 order by
   "asset_metadata"."updateId" asc
 
@@ -889,6 +892,7 @@ where
   and "asset"."updateId" <= $3
   and "asset"."updateId" > $4
   and "ownerId" = $5
+  and "asset"."status" != 'partial'
 order by
   "asset"."updateId" asc
 
@@ -948,6 +952,7 @@ where
     where
       "sharedWithId" = $4
   )
+  and "asset"."status" != 'partial'
 order by
   "asset"."updateId" asc
 
@@ -987,6 +992,7 @@ where
   and "asset_exif"."updateId" <= $2
   and "asset_exif"."updateId" > $3
   and "asset"."ownerId" = $4
+  and "asset"."status" != 'partial'
 order by
   "asset_exif"."updateId" asc
 
@@ -1037,6 +1043,7 @@ where
         where
           "sharedWithId" = $3
       )
+      and "asset"."status" != 'partial'
   )
 order by
   "asset_exif"."updateId" asc

@@ -85,6 +85,7 @@ from
   inner join "album_asset" as "albumAssets" on "album"."id" = "albumAssets"."albumId"
   inner join "asset" on "asset"."id" = "albumAssets"."assetId"
   and "asset"."deletedAt" is null
+  and "asset"."status" != 'partial'
   left join "album_user" as "albumUsers" on "albumUsers"."albumId" = "album"."id"
   left join "user" on "user"."id" = "albumUsers"."userId"
   and "user"."deletedAt" is null
@@ -105,6 +106,7 @@ from
 where
   "asset"."id" in ($1)
   and "asset"."ownerId" = $2
+  and "asset"."status" != 'partial'
   and "asset"."visibility" != $3
 
 -- AccessRepository.asset.checkPartnerAccess
@@ -118,6 +120,7 @@ from
   and "asset"."deletedAt" is null
 where
   "partner"."sharedWithId" = $1
+  and "asset"."status" != 'partial'
   and (
     "asset"."visibility" = 'timeline'
     or "asset"."visibility" = 'hidden'
@@ -168,6 +171,7 @@ from
   ) as "membership" on true
 where
   "asset"."deletedAt" is null
+  and "asset"."status" != 'partial'
   and (
     "asset"."id" = any ("target"."ids")
     or "asset"."livePhotoVideoId" = any ("target"."ids")

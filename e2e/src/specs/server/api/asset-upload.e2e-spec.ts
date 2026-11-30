@@ -1297,6 +1297,98 @@ describe('/upload', () => {
     });
   });
 
+  describe('partial assets', () => {
+    let content: Buffer;
+    let checksum: string;
+    let partialId: string;
+
+    beforeAll(async () => {
+      content = randomBytes(2048);
+      checksum = createHash('sha1').update(content).digest('base64');
+      const { status, headers } = await request(app)
+        .post('/upload')
+        .set('Authorization', `Bearer ${lengthUser.accessToken}`)
+        .set('Upload-Draft-Interop-Version', '8')
+        .set('X-Immich-Asset-Data', makeAssetData({ filename: 'partial.png' }))
+        .set('Repr-Digest', `sha=:${checksum}:`)
+        .set('Upload-Complete', '?0')
+        .set('Upload-Length', content.byteLength.toString())
+        .send(content.subarray(0, 1024));
+      expect(status).toBe(201);
+      partialId = headers['location'].replace('/api/upload/', '');
+    });
+
+    it('should reject a conventional asset upload instead of reporting a duplicate', async () => {
+      const { status, body } = await request(app)
+        .post('/assets')
+        .set('Authorization', `Bearer ${lengthUser.accessToken}`)
+        .field('fileCreatedAt', new Date().toISOString())
+        .field('fileModifiedAt', new Date().toISOString())
+        .attach('assetData', content, 'partial.png');
+
+      expect(status).toBe(409);
+      expect(body).toEqual(expect.objectContaining({ message: 'An upload of this file is already in progress' }));
+    });
+
+    it('should not short-circuit a conventional upload with the checksum header', async () => {
+      const { status } = await request(app)
+        .post('/assets')
+        .set('Authorization', `Bearer ${lengthUser.accessToken}`)
+        .set('x-immich-checksum', createHash('sha1').update(content).digest('hex'))
+        .field('fileCreatedAt', new Date().toISOString())
+        .field('fileModifiedAt', new Date().toISOString())
+        .attach('assetData', content, 'partial.png');
+
+      expect(status).toBe(409);
+    });
+
+    it('should accept the checksum in a bulk upload check', async () => {
+      const { status, body } = await request(app)
+        .post('/assets/bulk-upload-check')
+        .set('Authorization', `Bearer ${lengthUser.accessToken}`)
+        .send({ assets: [{ id: 'partial', checksum }] });
+
+      expect(status).toBe(200);
+      expect(body.results).toEqual([{ id: 'partial', action: 'accept' }]);
+    });
+
+    it('should not allow reading, updating or trashing a partial asset', async () => {
+      const auth = `Bearer ${lengthUser.accessToken}`;
+
+      const get = await request(app).get(`/assets/${partialId}`).set('Authorization', auth);
+      expect(get.status).toBe(400);
+
+      const update = await request(app)
+        .put(`/assets/${partialId}`)
+        .set('Authorization', auth)
+        .send({ visibility: AssetVisibility.Timeline });
+      expect(update.status).toBe(400);
+
+      const trash = await request(app)
+        .delete('/assets')
+        .set('Authorization', auth)
+        .send({ ids: [partialId] });
+      expect(trash.status).toBe(400);
+
+      const head = await request(baseUrl)
+        .head(`/api/upload/${partialId}`)
+        .set('Authorization', auth)
+        .set('Upload-Draft-Interop-Version', '8');
+      expect(head.status).toBe(204);
+      expect(head.headers['upload-offset']).toBe('1024');
+    });
+
+    it('should not return a partial asset in search results', async () => {
+      const { status, body } = await request(app)
+        .post('/search/metadata')
+        .set('Authorization', `Bearer ${lengthUser.accessToken}`)
+        .send({ checksum, visibility: AssetVisibility.Hidden });
+
+      expect(status).toBe(200);
+      expect(body.assets.items).toEqual([]);
+    });
+  });
+
   describe('getUploadOptions', () => {
     it('should include upload limits in response', async () => {
       const { status, headers } = await request(app).options('/upload');

@@ -141,6 +141,30 @@ with
     returning
       *
   ),
+  "completed_exif" as (
+    update "asset_exif"
+    set
+      "updatedAt" = clock_timestamp()
+    where
+      "assetId" in (
+        select
+          "completed_asset"."id"
+        from
+          "completed_asset"
+      )
+  ),
+  "completed_metadata" as (
+    update "asset_metadata"
+    set
+      "updatedAt" = clock_timestamp()
+    where
+      "assetId" in (
+        select
+          "completed_asset"."id"
+        from
+          "completed_asset"
+      )
+  ),
   "shared_link" as (
     insert into
       "album_asset" ("albumId", "assetId")
@@ -408,6 +432,7 @@ from
 where
   "ownerId" = $1::uuid
   and "checksum" in ($2)
+  and "status" != 'partial'
 
 -- AssetRepository.getUploadAssetIdByChecksum
 select
@@ -434,6 +459,7 @@ where
   and "createdAt" >= $2
   and "createdAt" < $3
   and "deletedAt" is null
+  and "status" != 'partial'
 group by
   date_trunc('DAY', "asset"."createdAt" AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'
 order by

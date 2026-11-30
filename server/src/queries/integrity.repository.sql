@@ -124,6 +124,7 @@ from
       "asset"
     where
       "asset"."deletedAt" is null
+      and "asset"."status" != 'partial'
     union all
     select
       "path",
@@ -151,6 +152,7 @@ from
   and "integrity_report"."type" = $1
 where
   "asset"."deletedAt" is null
+  and "asset"."status" != 'partial'
   and "asset"."isExternal" = false
   and "asset"."createdAt" >= $2
 order by

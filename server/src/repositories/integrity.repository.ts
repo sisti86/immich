@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { sql, type Insertable, type Kysely } from 'kysely';
 import { InjectKysely } from 'nestjs-kysely';
 import { DummyValue, GenerateSql } from 'src/decorators.js';
-import { AssetFileType, IntegrityReport } from 'src/enum.js';
+import { AssetFileType, AssetStatus, IntegrityReport } from 'src/enum.js';
 import { DB } from 'src/schema/index.js';
 import { IntegrityReportTable } from 'src/schema/tables/integrity-report.table.js';
 
@@ -143,6 +143,7 @@ export class IntegrityRepository {
         eb
           .selectFrom('asset')
           .where('asset.deletedAt', 'is', null)
+          .where('asset.status', '!=', sql.lit(AssetStatus.Partial))
           .select('asset.originalPath as path')
           .select((eb) => [
             eb.ref('asset.id').$castTo<string | null>().as('assetId'),
@@ -182,6 +183,7 @@ export class IntegrityRepository {
     return this.db
       .selectFrom('asset')
       .where('asset.deletedAt', 'is', null)
+      .where('asset.status', '!=', sql.lit(AssetStatus.Partial))
       .leftJoin('integrity_report', (join) =>
         join
           .onRef('integrity_report.assetId', '=', 'asset.id')

@@ -35,6 +35,7 @@ import {
   AssetFileType,
   AssetOrder,
   AssetOrderBy,
+  AssetStatus,
   AssetVisibility,
   DatabaseExtension,
   ExifOrientation,
@@ -436,6 +437,7 @@ export function searchAssetBuilderLegacy(kysely: Kysely<DB>, options: AssetSearc
   return kysely
     .withPlugin(joinDeduplicationPlugin)
     .selectFrom('asset')
+    .where('asset.status', '!=', sql.lit(AssetStatus.Partial))
     .$if(!!options.visibility, (qb) =>
       options.visibility === 'not-locked'
         ? qb.where('asset.visibility', '!=', AssetVisibility.Locked)
@@ -821,6 +823,7 @@ export function searchAssetBuilder(kysely: Kysely<DB>, options: AssetSearchBuild
       .selectFrom('asset')
       // postgres eliminates the left join when no exif column is referenced, so unused joins are free
       .leftJoin('asset_exif', 'asset.id', 'asset_exif.assetId')
+      .where('asset.status', '!=', sql.lit(AssetStatus.Partial))
       .$if(!!options.withExif, (qb) => qb.select(selectReturnedExifInfo))
       .$if(scopeGlobally, (qb) => qb.where(ownershipPredicate))
       .where((eb) =>

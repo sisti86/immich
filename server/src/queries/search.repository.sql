@@ -34,7 +34,8 @@ from
   "asset"
   inner join "asset_exif" on "asset"."id" = "asset_exif"."assetId"
 where
-  "asset"."fileCreatedAt" >= $1
+  "asset"."status" != 'partial'
+  and "asset"."fileCreatedAt" >= $1
   and "asset_exif"."lensModel" = $2
   and "asset"."ownerId" = any ($3::uuid[])
   and "asset"."isFavorite" = $4
@@ -54,7 +55,8 @@ from
   "asset"
   inner join "asset_exif" on "asset"."id" = "asset_exif"."assetId"
 where
-  "asset"."fileCreatedAt" >= $1
+  "asset"."status" != 'partial'
+  and "asset"."fileCreatedAt" >= $1
   and "asset_exif"."lensModel" = $2
   and "asset"."ownerId" = any ($3::uuid[])
   and "asset"."isFavorite" = $4
@@ -94,7 +96,8 @@ from
   "asset"
   inner join "asset_exif" on "asset"."id" = "asset_exif"."assetId"
 where
-  "asset"."fileCreatedAt" >= $1
+  "asset"."status" != 'partial'
+  and "asset"."fileCreatedAt" >= $1
   and "asset_exif"."lensModel" = $2
   and "asset"."ownerId" = any ($3::uuid[])
   and "asset"."isFavorite" = $4
@@ -180,7 +183,8 @@ from
   "asset"
   inner join "asset_exif" on "asset"."id" = "asset_exif"."assetId"
 where
-  "asset"."fileCreatedAt" >= $1
+  "asset"."status" != 'partial'
+  and "asset"."fileCreatedAt" >= $1
   and "asset_exif"."lensModel" = $2
   and "asset"."ownerId" = any ($3::uuid[])
   and "asset"."isFavorite" = $4
@@ -230,7 +234,8 @@ from
   inner join "asset_exif" on "asset"."id" = "asset_exif"."assetId"
   inner join "smart_search" on "asset"."id" = "smart_search"."assetId"
 where
-  "asset"."fileCreatedAt" >= $1
+  "asset"."status" != 'partial'
+  and "asset"."fileCreatedAt" >= $1
   and "asset_exif"."lensModel" = $2
   and "asset"."ownerId" = any ($3::uuid[])
   and "asset"."isFavorite" = $4
@@ -496,7 +501,8 @@ from
   "asset"
   left join "asset_exif" on "asset"."id" = "asset_exif"."assetId"
 where
-  "asset"."ownerId" = any ($1::uuid[])
+  "asset"."status" != 'partial'
+  and "asset"."ownerId" = any ($1::uuid[])
   and (
     "asset"."visibility" != $2
     or "asset"."ownerId" = $3
@@ -544,7 +550,8 @@ from
   "asset"
   left join "asset_exif" on "asset"."id" = "asset_exif"."assetId"
 where
-  (
+  "asset"."status" != 'partial'
+  and (
     "asset"."visibility" != $1
     or "asset"."ownerId" = $2
   )
@@ -604,7 +611,8 @@ from
   "asset"
   left join "asset_exif" on "asset"."id" = "asset_exif"."assetId"
 where
-  "asset"."ownerId" = any ($1::uuid[])
+  "asset"."status" != 'partial'
+  and "asset"."ownerId" = any ($1::uuid[])
   and (
     "asset"."visibility" != $2
     or "asset"."ownerId" = $3
@@ -652,7 +660,8 @@ from
   "asset"
   left join "asset_exif" on "asset"."id" = "asset_exif"."assetId"
 where
-  "asset"."ownerId" = any ($1::uuid[])
+  "asset"."status" != 'partial'
+  and "asset"."ownerId" = any ($1::uuid[])
   and (
     "asset"."visibility" != $2
     or "asset"."ownerId" = $3
@@ -700,7 +709,8 @@ from
   "asset"
   left join "asset_exif" on "asset"."id" = "asset_exif"."assetId"
 where
-  "asset"."ownerId" = any ($1::uuid[])
+  "asset"."status" != 'partial'
+  and "asset"."ownerId" = any ($1::uuid[])
   and (
     "asset"."visibility" != $2
     or "asset"."ownerId" = $3
@@ -748,7 +758,8 @@ from
   "asset"
   left join "asset_exif" on "asset"."id" = "asset_exif"."assetId"
 where
-  "asset"."ownerId" = any ($1::uuid[])
+  "asset"."status" != 'partial'
+  and "asset"."ownerId" = any ($1::uuid[])
   and (
     "asset"."visibility" != $2
     or "asset"."ownerId" = $3
@@ -796,7 +807,8 @@ from
   "asset"
   left join "asset_exif" on "asset"."id" = "asset_exif"."assetId"
 where
-  "asset"."ownerId" = any ($1::uuid[])
+  "asset"."status" != 'partial'
+  and "asset"."ownerId" = any ($1::uuid[])
   and (
     "asset"."visibility" != $2
     or "asset"."ownerId" = $3
@@ -844,7 +856,8 @@ from
   "asset"
   left join "asset_exif" on "asset"."id" = "asset_exif"."assetId"
 where
-  "asset"."ownerId" = any ($1::uuid[])
+  "asset"."status" != 'partial'
+  and "asset"."ownerId" = any ($1::uuid[])
   and (
     "asset"."visibility" != $2
     or "asset"."ownerId" = $3
@@ -899,7 +912,8 @@ from
   "asset"
   left join "asset_exif" on "asset"."id" = "asset_exif"."assetId"
 where
-  (
+  "asset"."status" != 'partial'
+  and (
     "asset"."visibility" != $1
     or "asset"."ownerId" = $2
   )
@@ -953,7 +967,8 @@ from
   "asset"
   left join "asset_exif" on "asset"."id" = "asset_exif"."assetId"
 where
-  "asset"."ownerId" = any ($1::uuid[])
+  "asset"."status" != 'partial'
+  and "asset"."ownerId" = any ($1::uuid[])
   and (
     "asset"."visibility" != $2
     or "asset"."ownerId" = $3
@@ -1015,7 +1030,8 @@ from
   "asset"
   left join "asset_exif" on "asset"."id" = "asset_exif"."assetId"
 where
-  (
+  "asset"."status" != 'partial'
+  and (
     "asset"."visibility" != $1
     or "asset"."ownerId" = $2
   )
@@ -1069,7 +1085,8 @@ from
   "asset"
   left join "asset_exif" on "asset"."id" = "asset_exif"."assetId"
 where
-  "asset"."ownerId" = any ($1::uuid[])
+  "asset"."status" != 'partial'
+  and "asset"."ownerId" = any ($1::uuid[])
   and (
     "asset"."visibility" != $2
     or "asset"."ownerId" = $3
@@ -1125,7 +1142,8 @@ from
   "asset"
   left join "asset_exif" on "asset"."id" = "asset_exif"."assetId"
 where
-  "asset"."ownerId" = any ($1::uuid[])
+  "asset"."status" != 'partial'
+  and "asset"."ownerId" = any ($1::uuid[])
   and (
     "asset"."visibility" != $2
     or "asset"."ownerId" = $3
@@ -1186,7 +1204,8 @@ from
   "asset"
   left join "asset_exif" on "asset"."id" = "asset_exif"."assetId"
 where
-  "asset"."ownerId" = any ($1::uuid[])
+  "asset"."status" != 'partial'
+  and "asset"."ownerId" = any ($1::uuid[])
   and (
     "asset"."visibility" != $2
     or "asset"."ownerId" = $3
@@ -1240,7 +1259,8 @@ from
   "asset"
   left join "asset_exif" on "asset"."id" = "asset_exif"."assetId"
 where
-  "asset"."ownerId" = any ($1::uuid[])
+  "asset"."status" != 'partial'
+  and "asset"."ownerId" = any ($1::uuid[])
   and (
     "asset"."visibility" != $2
     or "asset"."ownerId" = $3
@@ -1295,7 +1315,8 @@ from
   "asset"
   left join "asset_exif" on "asset"."id" = "asset_exif"."assetId"
 where
-  "asset"."ownerId" = any ($1::uuid[])
+  "asset"."status" != 'partial'
+  and "asset"."ownerId" = any ($1::uuid[])
   and (
     "asset"."visibility" != $2
     or "asset"."ownerId" = $3
@@ -1346,7 +1367,8 @@ from
   "asset"
   left join "asset_exif" on "asset"."id" = "asset_exif"."assetId"
 where
-  "asset"."ownerId" = any ($1::uuid[])
+  "asset"."status" != 'partial'
+  and "asset"."ownerId" = any ($1::uuid[])
   and (
     "asset"."visibility" != $2
     or "asset"."ownerId" = $3
@@ -1394,7 +1416,8 @@ from
   "asset"
   left join "asset_exif" on "asset"."id" = "asset_exif"."assetId"
 where
-  "asset"."ownerId" = any ($1::uuid[])
+  "asset"."status" != 'partial'
+  and "asset"."ownerId" = any ($1::uuid[])
   and (
     "asset"."visibility" != $2
     or "asset"."ownerId" = $3
@@ -1445,7 +1468,8 @@ from
   "asset"
   left join "asset_exif" on "asset"."id" = "asset_exif"."assetId"
 where
-  "asset"."ownerId" = any ($1::uuid[])
+  "asset"."status" != 'partial'
+  and "asset"."ownerId" = any ($1::uuid[])
   and (
     "asset"."visibility" != $2
     or "asset"."ownerId" = $3
@@ -1535,7 +1559,8 @@ from
   "asset"
   left join "asset_exif" on "asset"."id" = "asset_exif"."assetId"
 where
-  "asset"."ownerId" = any ($1::uuid[])
+  "asset"."status" != 'partial'
+  and "asset"."ownerId" = any ($1::uuid[])
   and (
     "asset"."visibility" != $2
     or "asset"."ownerId" = $3
@@ -1583,7 +1608,8 @@ from
   "asset"
   left join "asset_exif" on "asset"."id" = "asset_exif"."assetId"
 where
-  "asset"."ownerId" = any ($1::uuid[])
+  "asset"."status" != 'partial'
+  and "asset"."ownerId" = any ($1::uuid[])
   and (
     "asset"."visibility" != $2
     or "asset"."ownerId" = $3
@@ -1643,7 +1669,8 @@ from
   "asset"
   left join "asset_exif" on "asset"."id" = "asset_exif"."assetId"
 where
-  (
+  "asset"."status" != 'partial'
+  and (
     "asset"."visibility" != $1
     or "asset"."ownerId" = $2
   )
@@ -1707,7 +1734,8 @@ from
   "asset"
   left join "asset_exif" on "asset"."id" = "asset_exif"."assetId"
 where
-  "asset"."ownerId" = any ($1::uuid[])
+  "asset"."status" != 'partial'
+  and "asset"."ownerId" = any ($1::uuid[])
   and (
     "asset"."visibility" != $2
     or "asset"."ownerId" = $3
@@ -1755,7 +1783,8 @@ from
   "asset"
   left join "asset_exif" on "asset"."id" = "asset_exif"."assetId"
 where
-  "asset"."ownerId" = any ($1::uuid[])
+  "asset"."status" != 'partial'
+  and "asset"."ownerId" = any ($1::uuid[])
   and (
     "asset"."visibility" != $2
     or "asset"."ownerId" = $3
@@ -1800,7 +1829,8 @@ from
   "asset"
   left join "asset_exif" on "asset"."id" = "asset_exif"."assetId"
 where
-  "asset"."ownerId" = any ($1::uuid[])
+  "asset"."status" != 'partial'
+  and "asset"."ownerId" = any ($1::uuid[])
   and (
     "asset"."visibility" != $2
     or "asset"."ownerId" = $3
@@ -1849,7 +1879,8 @@ from
   left join "asset_exif" on "asset"."id" = "asset_exif"."assetId"
   inner join "smart_search" on "asset"."id" = "smart_search"."assetId"
 where
-  "asset"."ownerId" = any ($1::uuid[])
+  "asset"."status" != 'partial'
+  and "asset"."ownerId" = any ($1::uuid[])
   and (
     "asset"."visibility" != $2
     or "asset"."ownerId" = $3
@@ -1902,7 +1933,8 @@ from
   left join "asset_exif" on "asset"."id" = "asset_exif"."assetId"
   inner join "smart_search" on "asset"."id" = "smart_search"."assetId"
 where
-  "asset"."ownerId" = any ($1::uuid[])
+  "asset"."status" != 'partial'
+  and "asset"."ownerId" = any ($1::uuid[])
   and (
     "asset"."visibility" != $2
     or "asset"."ownerId" = $3
@@ -1958,7 +1990,8 @@ from
   left join "asset_exif" on "asset"."id" = "asset_exif"."assetId"
   inner join "smart_search" on "asset"."id" = "smart_search"."assetId"
 where
-  "asset"."ownerId" = any ($1::uuid[])
+  "asset"."status" != 'partial'
+  and "asset"."ownerId" = any ($1::uuid[])
   and (
     "asset"."visibility" != $2
     or "asset"."ownerId" = $3
@@ -1980,7 +2013,8 @@ from
   "asset"
   left join "asset_exif" on "asset"."id" = "asset_exif"."assetId"
 where
-  "asset"."ownerId" = any ($1::uuid[])
+  "asset"."status" != 'partial'
+  and "asset"."ownerId" = any ($1::uuid[])
   and (
     "asset"."visibility" != $2
     or "asset"."ownerId" = $3
@@ -1994,7 +2028,8 @@ from
   "asset"
   left join "asset_exif" on "asset"."id" = "asset_exif"."assetId"
 where
-  "asset"."ownerId" = any ($1::uuid[])
+  "asset"."status" != 'partial'
+  and "asset"."ownerId" = any ($1::uuid[])
   and (
     "asset"."visibility" != $2
     or "asset"."ownerId" = $3
@@ -2012,7 +2047,8 @@ from
   "asset"
   left join "asset_exif" on "asset"."id" = "asset_exif"."assetId"
 where
-  "asset"."ownerId" = any ($1::uuid[])
+  "asset"."status" != 'partial'
+  and "asset"."ownerId" = any ($1::uuid[])
   and (
     "asset"."visibility" != $2
     or "asset"."ownerId" = $3
