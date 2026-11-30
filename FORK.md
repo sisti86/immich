@@ -23,15 +23,15 @@ the still unmerged upstream pull request [immich-app/immich#22385](https://githu
 The server code from the PR was ported to v3.4.2 and then fixed. Every fix has tests that fail on the original PR
 code:
 
-| Problem in the PR | Effect |
-| --- | --- |
-| Appends were not bounded by the declared upload length when `Upload-Length` was omitted | Quota bypass and unbounded disk usage, including from shared links |
-| A regular upload that superseded an incomplete one wrote to a new, untracked path | Asset marked complete while pointing to the truncated file |
-| Length consistency was checked after creating the asset | Orphaned partial assets and wrongly charged quota |
-| The stale upload cleanup compared checksums by reference | Fully uploaded files were deleted instead of completed |
-| Partial assets were included in sync, access checks, search and duplicate detection | The mobile app considered unfinished uploads as backed up ("free up space" could delete the only complete copy); trash + restore produced permanent truncated assets; the CLI `--delete-duplicates` could delete local files |
-| Non-ASCII filenames (RFC 9651 display strings) were rejected | Files such as `città.jpg` could not be uploaded |
-| A `104` interim response was sent even for empty creation requests | HTTP clients without 1xx support treated it as the final response |
+| Problem in the PR                                                                       | Effect                                                                                                                                                                                                                       |
+| --------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Appends were not bounded by the declared upload length when `Upload-Length` was omitted | Quota bypass and unbounded disk usage, including from shared links                                                                                                                                                           |
+| A regular upload that superseded an incomplete one wrote to a new, untracked path       | Asset marked complete while pointing to the truncated file                                                                                                                                                                   |
+| Length consistency was checked after creating the asset                                 | Orphaned partial assets and wrongly charged quota                                                                                                                                                                            |
+| The stale upload cleanup compared checksums by reference                                | Fully uploaded files were deleted instead of completed                                                                                                                                                                       |
+| Partial assets were included in sync, access checks, search and duplicate detection     | The mobile app considered unfinished uploads as backed up ("free up space" could delete the only complete copy); trash + restore produced permanent truncated assets; the CLI `--delete-duplicates` could delete local files |
+| Non-ASCII filenames (RFC 9651 display strings) were rejected                            | Files such as `città.jpg` could not be uploaded                                                                                                                                                                              |
+| A `104` interim response was sent even for empty creation requests                      | HTTP clients without 1xx support treated it as the final response                                                                                                                                                            |
 
 The resumable upload routes are also not available through shared links in this fork.
 
